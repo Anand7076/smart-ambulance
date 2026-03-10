@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Ambulance — Hospital Dashboard</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#020b18;color:#e0f0ff;font-family:'Exo 2',sans-serif;min-height:100vh;}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 10% 10%,rgba(0,150,255,0.06) 0%,transparent 50%),radial-gradient(ellipse at 90% 90%,rgba(255,50,50,0.04) 0%,transparent 50%);pointer-events:none;}
+header{background:linear-gradient(135deg,#0a1628,#0d2040);border-bottom:2px solid #1a3a6a;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;position:sticky;top:0;z-index:100;}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{font-size:2rem;animation:pulse-icon 2s infinite;}
+@keyframes pulse-icon{0%,100%{transform:scale(1);}50%{transform:scale(1.1);}}
+.logo-text h1{font-family:'Orbitron',monospace;font-size:1rem;color:#00aaff;letter-spacing:2px;}
+.logo-text p{font-size:0.7rem;color:#4a7a9a;letter-spacing:1px;}
+.header-right{display:flex;align-items:center;gap:16px;}
+.conn-status{display:flex;align-items:center;gap:6px;font-size:0.75rem;font-family:'Orbitron',monospace;}
+.conn-dot{width:8px;height:8px;border-radius:50%;background:#ff3344;animation:blink 1s infinite;}
+.conn-dot.connected{background:#00ff88;animation:none;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.time-display{font-family:'Orbitron',monospace;font-size:0.8rem;color:#00aaff;background:rgba(0,170,255,0.08);padding:6px 12px;border-radius:6px;border:1px solid rgba(0,170,255,0.2);}
+.main{max-width:1100px;margin:0 auto;padding:20px 16px;}
+.alert-banner{display:none;background:linear-gradient(135deg,rgba(255,30,30,0.15),rgba(255,100,0,0.1));border:2px solid #ff3344;border-radius:12px;padding:14px 20px;margin-bottom:20px;text-align:center;}
+.alert-banner.show{display:block;animation:alert-pulse 1s infinite;}
+@keyframes alert-pulse{0%,100%{border-color:#ff3344;box-shadow:0 0 20px rgba(255,51,68,0.3);}50%{border-color:#ff8800;box-shadow:0 0 40px rgba(255,136,0,0.4);}}
+.alert-banner h2{color:#ff3344;font-family:'Orbitron',monospace;font-size:1.1rem;letter-spacing:2px;}
+.eta-card{background:linear-gradient(135deg,#0a1e35,#0d2845);border:1px solid #1a4a7a;border-radius:14px;padding:20px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;}
+.eta-info h2{font-family:'Orbitron',monospace;font-size:0.75rem;color:#4a8aaa;letter-spacing:3px;margin-bottom:6px;}
+.eta-time{font-family:'Orbitron',monospace;font-size:2.8rem;font-weight:900;color:#00aaff;line-height:1;}
+.eta-sub{font-size:0.75rem;color:#4a7a9a;margin-top:4px;}
+.status-pill{padding:10px 24px;border-radius:30px;font-family:'Orbitron',monospace;font-size:0.85rem;font-weight:700;letter-spacing:2px;}
+.status-pill.stable{background:rgba(0,255,136,0.1);color:#00ff88;border:2px solid rgba(0,255,136,0.3);}
+.status-pill.warning{background:rgba(255,200,0,0.1);color:#ffcc00;border:2px solid rgba(255,200,0,0.3);}
+.status-pill.critical{background:rgba(255,51,68,0.15);color:#ff3344;border:2px solid #ff3344;animation:blink 0.8s infinite;}
+.vitals-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.vital-card{background:linear-gradient(135deg,#0a1e35,#0c1a2e);border:1px solid #1a3a5a;border-radius:12px;padding:16px;text-align:center;position:relative;overflow:hidden;}
+.vital-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.vital-card.hr::before{background:linear-gradient(90deg,#ff3344,#ff6644);}
+.vital-card.spo2::before{background:linear-gradient(90deg,#00aaff,#0066ff);}
+.vital-card.temp::before{background:linear-gradient(90deg,#ffaa00,#ff6600);}
+.vital-card.gps::before{background:linear-gradient(90deg,#00ff88,#00cc66);}
+.vital-icon{font-size:1.6rem;margin-bottom:6px;}
+.vital-label{font-size:0.65rem;color:#4a7a9a;letter-spacing:2px;margin-bottom:8px;font-family:'Orbitron',monospace;}
+.vital-value{font-family:'Orbitron',monospace;font-size:1.8rem;font-weight:900;line-height:1;}
+.vital-card.hr .vital-value{color:#ff5566;}
+.vital-card.spo2 .vital-value{color:#00aaff;}
+.vital-card.temp .vital-value{color:#ffaa00;}
+.vital-card.gps .vital-value{color:#00ff88;font-size:0.75rem;margin-top:4px;}
+.vital-unit{font-size:0.7rem;color:#4a7a9a;margin-top:4px;}
+.bottom-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;}
+.patient-card,.hospital-card,.log-card{background:linear-gradient(135deg,#0a1e35,#0c1a2e);border:1px solid #1a3a5a;border-radius:12px;padding:20px;}
+.card-title{font-family:'Orbitron',monospace;font-size:0.7rem;letter-spacing:3px;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid #1a3a5a;}
+.card-title.blue{color:#00aaff;}.card-title.green{color:#00ff88;}.card-title.orange{color:#ffaa00;}
+.patient-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:0.85rem;}
+.patient-row:last-child{border-bottom:none;}
+.patient-row .label{color:#4a7a9a;}
+.patient-row .value{color:#e0f0ff;font-weight:600;}
+.voice-section{margin-top:16px;padding-top:14px;border-top:1px solid #1a3a5a;}
+.voice-btn{width:100%;padding:10px;background:rgba(0,170,255,0.08);border:1px solid rgba(0,170,255,0.25);border-radius:8px;color:#00aaff;font-family:'Exo 2',sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:8px;}
+.voice-btn:hover{background:rgba(0,170,255,0.15);}
+.voice-btn.listening{background:rgba(255,51,68,0.1);border-color:#ff3344;color:#ff3344;animation:blink 0.8s infinite;}
+.voice-result{margin-top:8px;font-size:0.75rem;color:#4a7a9a;min-height:18px;font-style:italic;}
+.ready-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.04);}
+.ready-row:last-child{border-bottom:none;}
+.ready-label{font-size:0.85rem;color:#c0d8f0;}
+.ready-badge{padding:4px 12px;border-radius:12px;font-size:0.72rem;font-weight:700;font-family:'Orbitron',monospace;}
+.ready-badge.yes{background:rgba(0,255,136,0.1);color:#00ff88;border:1px solid rgba(0,255,136,0.3);}
+.ready-badge.no{background:rgba(255,51,68,0.1);color:#ff5566;border:1px solid rgba(255,51,68,0.2);}
+.log-body{height:140px;overflow-y:auto;font-family:'Courier New',monospace;font-size:0.72rem;}
+.log-entry{padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.03);display:flex;gap:10px;}
+.log-time{color:#4a7a9a;min-width:70px;}
+.log-msg.info{color:#00aaff;}.log-msg.safe{color:#00ff88;}.log-msg.warn{color:#ffcc00;}.log-msg.danger{color:#ff3344;}.log-msg.amb{color:#ffaa00;}
+::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:#1a3a5a;border-radius:2px;}
+@media(max-width:650px){.vitals-grid{grid-template-columns:1fr 1fr;}.bottom-grid{grid-template-columns:1fr;}.eta-time{font-size:2rem;}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">🚑</div>
+    <div class="logo-text">
+      <h1>SMART AMBULANCE</h1>
+      <p>HOSPITAL EMERGENCY DASHBOARD — TENKASI</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="conn-status">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span id="conn-text">CONNECTING...</span>
+    </div>
+    <div class="time-display" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="alert-banner" id="alert-banner">
+    <h2>🚨 CRITICAL PATIENT INCOMING — PREPARE OT IMMEDIATELY! 🚨</h2>
+  </div>
+
+  <div class="eta-card">
+    <div class="eta-info">
+      <h2>ESTIMATED ARRIVAL</h2>
+      <div class="eta-time" id="eta-val">—</div>
+      <div class="eta-sub" id="eta-sub">Waiting for ambulance...</div>
+    </div>
+    <div class="status-pill stable" id="status-pill">WAITING</div>
+  </div>
+
+  <div class="vitals-grid">
+    <div class="vital-card hr">
+      <div class="vital-icon">❤️</div>
+      <div class="vital-label">HEART RATE</div>
+      <div class="vital-value" id="v-hr">--</div>
+      <div class="vital-unit">beats per minute</div>
+    </div>
+    <div class="vital-card spo2">
+      <div class="vital-icon">🫁</div>
+      <div class="vital-label">SpO2</div>
+      <div class="vital-value" id="v-spo2">--</div>
+      <div class="vital-unit">oxygen level %</div>
+    </div>
+    <div class="vital-card temp">
+      <div class="vital-icon">🌡️</div>
+      <div class="vital-label">TEMPERATURE</div>
+      <div class="vital-value" id="v-temp">--</div>
+      <div class="vital-unit">degrees celsius</div>
+    </div>
+    <div class="vital-card gps">
+      <div class="vital-icon">📍</div>
+      <div class="vital-label">GPS LOCATION</div>
+      <div class="vital-value" id="v-gps">Waiting...</div>
+      <div class="vital-unit" id="v-dist">distance unknown</div>
+    </div>
+  </div>
+
+  <div class="bottom-grid">
+    <div class="patient-card">
+      <div class="card-title orange">👤 PATIENT INFORMATION</div>
+      <div class="patient-row"><span class="label">Name</span><span class="value" id="p-name">Unknown</span></div>
+      <div class="patient-row"><span class="label">Age</span><span class="value" id="p-age">Unknown</span></div>
+      <div class="patient-row"><span class="label">Gender</span><span class="value" id="p-gender">Unknown</span></div>
+      <div class="patient-row"><span class="label">Blood Group</span><span class="value" id="p-blood">Unknown</span></div>
+      <div class="patient-row"><span class="label">Condition</span><span class="value" id="p-cond">Waiting...</span></div>
+      <div class="voice-section">
+        <button class="voice-btn" id="voice-btn" onclick="startVoice()">🎤 SPEAK PATIENT DETAILS</button>
+        <div class="voice-result" id="voice-result">Press button — say: "Name Sunil, Age 25, Male, Blood group B positive"</div>
+      </div>
+    </div>
+
+    <div class="hospital-card">
+      <div class="card-title green">🏥 HOSPITAL PREPARATION STATUS</div>
+      <div class="ready-row"><span class="ready-label">🩺 Doctor Notified</span><span class="ready-badge no" id="h-doc">WAITING</span></div>
+      <div class="ready-row"><span class="ready-label">🔬 OT Room Ready</span><span class="ready-badge no" id="h-ot">WAITING</span></div>
+      <div class="ready-row"><span class="ready-label">🩸 Blood Arranged</span><span class="ready-badge no" id="h-blood">WAITING</span></div>
+      <div class="ready-row"><span class="ready-label">🛏️ Bed Assigned</span><span class="ready-badge no" id="h-bed">WAITING</span></div>
+      <div class="ready-row"><span class="ready-label">💉 IV Line Ready</span><span class="ready-badge no" id="h-iv">WAITING</span></div>
+      <div class="ready-row"><span class="ready-label">🚪 Entry Gate Open</span><span class="ready-badge no" id="h-gate">WAITING</span></div>
+    </div>
+  </div>
+
+  <div class="log-card">
+    <div class="card-title blue" style="margin-bottom:12px;">📋 SYSTEM LOG</div>
+    <div class="log-body" id="log"></div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyD9lONIjJxbzY5HyZSGaoUsSb5BYsnucyg",
+  databaseURL: "https://smart-ambulance-ead06-default-rtdb.firebaseio.com",
+  projectId: "smart-ambulance-ead06",
+  authDomain: "smart-ambulance-ead06.firebaseapp.com",
+  storageBucket: "smart-ambulance-ead06.appspot.com",
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+function updateClock(){
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8);
+}
+setInterval(updateClock,1000); updateClock();
+
+function log(msg,type='info'){
+  const el=document.getElementById('log');
+  const d=document.createElement('div');
+  d.className='log-entry';
+  const t=new Date().toTimeString().slice(0,8);
+  d.innerHTML=`<span class="log-time">${t}</span><span class="log-msg ${type}">${msg}</span>`;
+  el.appendChild(d); el.scrollTop=el.scrollHeight;
+}
+
+function setReady(id){
+  document.getElementById(id).textContent='READY';
+  document.getElementById(id).className='ready-badge yes';
+}
+
+function activateHospital(isCritical){
+  setTimeout(()=>{setReady('h-doc');log('Doctor notified!','safe');},1000);
+  setTimeout(()=>{setReady('h-gate');log('Entry gate opened!','safe');},2000);
+  setTimeout(()=>{setReady('h-bed');log('Bed assigned!','safe');},3000);
+  if(isCritical){
+    setTimeout(()=>{setReady('h-ot');log('OT prepared — CRITICAL!','warn');},2500);
+    setTimeout(()=>{setReady('h-blood');log('Blood bank alerted!','warn');},3500);
+    setTimeout(()=>{setReady('h-iv');log('IV line prepared!','safe');},4500);
+  }
+}
+
+let lastCondition="";
+
+function resetHospital(){
+  ['h-doc','h-ot','h-blood','h-bed','h-iv','h-gate'].forEach(id=>{
+    document.getElementById(id).textContent='WAITING';
+    document.getElementById(id).className='ready-badge no';
+  });
+}
+
+db.ref('/ambulance').on('value',(snapshot)=>{
+  const data=snapshot.val(); if(!data) return;
+  document.getElementById('conn-dot').classList.add('connected');
+  document.getElementById('conn-text').textContent='LIVE';
+  if(data.heartRate) document.getElementById('v-hr').textContent=Math.round(data.heartRate);
+  if(data.spo2) document.getElementById('v-spo2').textContent=Math.round(data.spo2);
+  if(data.temperature) document.getElementById('v-temp').textContent=parseFloat(data.temperature).toFixed(1);
+  if(data.lat&&data.lng){
+    document.getElementById('v-gps').textContent=parseFloat(data.lat).toFixed(4)+', '+parseFloat(data.lng).toFixed(4);
+    document.getElementById('v-dist').textContent='GPS Active';
+  }
+  if(data.eta){
+    document.getElementById('eta-val').textContent=data.eta+' MIN';
+    document.getElementById('eta-sub').textContent='Ambulance en route to hospital';
+  }
+  const cond=data.condition||'STABLE';
+  document.getElementById('p-cond').textContent=cond;
+  const pill=document.getElementById('status-pill');
+  const banner=document.getElementById('alert-banner');
+
+  if(cond!==lastCondition){
+    resetHospital();
+    if(cond==='CRITICAL'){
+      pill.className='status-pill critical'; pill.textContent='CRITICAL';
+      banner.classList.add('show');
+      activateHospital(true);
+      log('CRITICAL patient detected!','danger');
+    } else if(cond==='WARNING'){
+      pill.className='status-pill warning'; pill.textContent='WARNING';
+      banner.classList.remove('show');
+      activateHospital(false);
+      log('WARNING level patient','warn');
+    } else {
+      pill.className='status-pill stable'; pill.textContent='STABLE';
+      banner.classList.remove('show');
+      activateHospital(false);
+      log('Patient stable','safe');
+    }
+    lastCondition=cond;
+  }
+});
+
+db.ref('.info/connected').on('value',(snap)=>{
+  if(snap.val()){
+    document.getElementById('conn-dot').classList.add('connected');
+    document.getElementById('conn-text').textContent='LIVE';
+    log('Firebase connected!','safe');
+  } else {
+    document.getElementById('conn-dot').classList.remove('connected');
+    document.getElementById('conn-text').textContent='OFFLINE';
+    log('Connection lost!','danger');
+  }
+});
+
+let recognition=null,isListening=false;
+function startVoice(){
+  if(!('webkitSpeechRecognition' in window)&&!('SpeechRecognition' in window)){
+    document.getElementById('voice-result').textContent='Chrome browser use பண்ணு!';
+    return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(isListening){recognition.stop();return;}
+  recognition=new SR();
+  recognition.lang='en-IN';
+  recognition.continuous=false;
+  recognition.interimResults=false;
+  const btn=document.getElementById('voice-btn');
+  const result=document.getElementById('voice-result');
+  recognition.onstart=()=>{
+    isListening=true;
+    btn.classList.add('listening');
+    btn.textContent='🔴 LISTENING... (click to stop)';
+    result.textContent='Speak now...';
+    log('Voice input started','info');
+  };
+  recognition.onresult=(event)=>{
+    const transcript=event.results[0][0].transcript.toLowerCase();
+    result.textContent='Heard: "'+transcript+'"';
+    log('Voice: '+transcript,'amb');
+    parseVoice(transcript);
+  };
+  recognition.onerror=(e)=>{
+    result.textContent='Error: '+e.error+' — Try again!';
+  };
+  recognition.onend=()=>{
+    isListening=false;
+    btn.classList.remove('listening');
+    btn.innerHTML='🎤 SPEAK PATIENT DETAILS';
+  };
+  recognition.start();
+}
+
+function parseVoice(text){
+  const nameMatch=text.match(/name\s+([a-z]+)/i);
+  if(nameMatch){
+    const n=nameMatch[1];
+    document.getElementById('p-name').textContent=n.charAt(0).toUpperCase()+n.slice(1);
+    db.ref('/ambulance/patientName').set(n);
+    log('Name: '+n,'safe');
+  }
+  const ageMatch=text.match(/age\s+(\d+)/i);
+  if(ageMatch){
+    document.getElementById('p-age').textContent=ageMatch[1]+' years';
+    db.ref('/ambulance/patientAge').set(ageMatch[1]);
+    log('Age: '+ageMatch[1],'safe');
+  }
+  if(text.includes('male')||text.includes('man')){
+    document.getElementById('p-gender').textContent='Male';
+    db.ref('/ambulance/patientGender').set('Male');
+  } else if(text.includes('female')||text.includes('woman')){
+    document.getElementById('p-gender').textContent='Female';
+    db.ref('/ambulance/patientGender').set('Female');
+  }
+  const bloods={'a positive':'A+','a negative':'A-','b positive':'B+','b negative':'B-','o positive':'O+','o negative':'O-','ab positive':'AB+','ab negative':'AB-'};
+  for(const[k,v] of Object.entries(bloods)){
+    if(text.includes(k)){
+      document.getElementById('p-blood').textContent=v;
+      db.ref('/ambulance/patientBlood').set(v);
+      log('Blood: '+v,'safe');
+      break;
+    }
+  }
+}
+
+log('Smart Ambulance Dashboard loaded','info');
+log('Connecting to Firebase...','info');
+log('Voice input ready — use Chrome browser','amb');
+</script>
+</body>
+</html>
